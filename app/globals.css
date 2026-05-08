@@ -1,0 +1,367 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --radius: 0.8rem;
+
+  --space-2xs: 0.25rem;
+  --space-xs: 0.5rem;
+  --space-sm: 0.75rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2rem;
+  --space-2xl: 3rem;
+  --space-3xl: 4rem;
+
+  /* ── Dark theme (default) ── */
+  --background: 224 35% 6%;
+  --foreground: 44 32% 94%;
+  --card: 225 28% 9%;
+  --card-foreground: 44 32% 94%;
+  --primary: 43 52% 58%;
+  --primary-foreground: 221 31% 8%;
+  --secondary: 211 38% 20%;
+  --secondary-foreground: 44 32% 94%;
+  --muted: 223 24% 14%;
+  --muted-foreground: 220 12% 64%;
+  --accent: 198 38% 43%;
+  --accent-foreground: 44 32% 94%;
+  --border: 222 18% 24%;
+  --input: 222 18% 24%;
+  --ring: 43 52% 58%;
+  --surface-1: 225 29% 9%;
+  --surface-2: 223 25% 12%;
+  --surface-3: 222 22% 16%;
+  --brand-gold: 43 52% 58%;
+  --brand-cyan: 198 38% 43%;
+}
+
+/* ── Explicit dark class (next-themes) ── */
+.dark {
+  --background: 224 35% 6%;
+  --foreground: 44 32% 94%;
+  --card: 225 28% 9%;
+  --card-foreground: 44 32% 94%;
+  --primary: 43 52% 58%;
+  --primary-foreground: 221 31% 8%;
+  --secondary: 211 38% 20%;
+  --secondary-foreground: 44 32% 94%;
+  --muted: 223 24% 14%;
+  --muted-foreground: 220 12% 64%;
+  --accent: 198 38% 43%;
+  --accent-foreground: 44 32% 94%;
+  --border: 222 18% 24%;
+  --input: 222 18% 24%;
+  --ring: 43 52% 58%;
+  --surface-1: 225 29% 9%;
+  --surface-2: 223 25% 12%;
+  --surface-3: 222 22% 16%;
+  --brand-gold: 43 52% 58%;
+  --brand-cyan: 198 38% 43%;
+}
+
+/* ── Light theme: white + navy blue ── */
+.light {
+  --background: 214 32% 91%;       /* #DDE6F2 — blue-gray, not stark white */
+  --foreground: 222 47% 11%;       /* #0F172A — deep navy */
+  --card: 0 0% 100%;               /* pure white card surface */
+  --card-foreground: 222 47% 11%;
+  --primary: 224 76% 44%;          /* #1847B2 — deeper navy blue */
+  --primary-foreground: 0 0% 100%;
+  --secondary: 213 42% 84%;        /* #BDD0E8 — muted blue */
+  --secondary-foreground: 222 47% 22%;
+  --muted: 213 30% 87%;            /* #D8E3EF — blue-gray muted */
+  --muted-foreground: 215 28% 35%;  /* darker for readability */
+  --accent: 218 64% 56%;           /* #3B7DD8 — medium accent blue */
+  --accent-foreground: 0 0% 100%;
+  --border: 215 30% 78%;           /* #B8C8DC — visible border */
+  --input: 215 30% 78%;
+  --ring: 224 76% 48%;
+  --surface-1: 0 0% 100%;          /* cards: pure white */
+  --surface-2: 213 28% 94%;        /* #EBF1F8 — page panels */
+  --surface-3: 213 26% 88%;        /* #DAEAF6 — deeper panel */
+  --brand-gold: 224 76% 44%;
+  --brand-cyan: 218 64% 56%;
+}
+
+* {
+  @apply border-border;
+}
+
+html,
+body {
+  @apply min-h-full;
+}
+
+body {
+  @apply bg-background font-sans text-foreground antialiased;
+  background-image: radial-gradient(circle at 20% 10%, rgba(191, 157, 74, 0.16), transparent 45%),
+    radial-gradient(circle at 80% 0%, rgba(56, 120, 160, 0.2), transparent 38%);
+}
+
+.light body {
+  background-image: radial-gradient(circle at 20% 10%, rgba(59, 130, 246, 0.09), transparent 45%),
+    radial-gradient(circle at 80% 0%, rgba(99, 102, 241, 0.07), transparent 38%);
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(circle at center, black 35%, transparent 80%);
+  z-index: -1;
+}
+
+/* Home screen: keep hero locked to first viewport and remove scroll/footer noise */
+body:has(.home-no-scroll) {
+  overflow: hidden;
+  height: 100dvh;
+}
+
+main:has(.home-no-scroll) {
+  overflow: hidden;
+}
+
+main:has(.home-no-scroll) + footer {
+  display: none;
+}
+
+.light body::before {
+  background-image: linear-gradient(to right, rgba(30, 58, 138, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 58, 138, 0.05) 1px, transparent 1px);
+}
+
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display tracking-[0.04em];
+  }
+
+  h1 {
+    @apply text-display-md md:text-display-lg lg:text-display-xl;
+  }
+
+  h2 {
+    @apply text-title-lg md:text-display-md;
+  }
+
+  h3 {
+    @apply text-title-md;
+  }
+
+  p {
+    @apply text-body;
+  }
+}
+
+@layer components {
+  .text-kicker {
+    @apply text-caption uppercase text-white/60;
+  }
+
+  .glass-panel {
+    @apply border border-white/15 bg-white/[0.04] backdrop-blur-xl shadow-inner-glass;
+  }
+
+  .glass-panel-strong {
+    @apply border border-white/20 bg-white/[0.06] backdrop-blur-2xl shadow-card;
+  }
+
+  .card-premium {
+    @apply rounded-xl border border-white/[0.12] bg-surface-1/80 p-space-lg shadow-card;
+  }
+
+  .card-premium-hover {
+    @apply transition-all duration-300 hover:-translate-y-0.5 hover:shadow-float;
+  }
+
+  .premium-field {
+    @apply relative;
+  }
+
+  .premium-input {
+    @apply h-14 w-full rounded-lg border border-white/15 bg-white/[0.04] px-space-sm pb-[0.7rem] pt-6 text-body-sm leading-tight text-white outline-none transition-all duration-300 placeholder:text-transparent focus:border-primary/60 focus:bg-white/[0.07] focus:shadow-glow;
+  }
+
+  .premium-label {
+    @apply pointer-events-none absolute left-space-sm top-[0.72rem] origin-left text-[0.7rem] uppercase tracking-[0.14em] text-white/[0.52] transition-colors duration-200 peer-focus:text-primary;
+  }
+
+  .premium-label-select {
+    @apply peer-valid:text-primary;
+  }
+
+  .premium-error {
+    @apply mt-space-2xs text-[0.78rem] text-red-300;
+  }
+}
+
+@layer utilities {
+  .bg-aurora {
+    background-image: radial-gradient(circle at 8% -4%, rgba(191, 157, 74, 0.18), transparent 42%),
+      radial-gradient(circle at 92% 8%, rgba(56, 120, 160, 0.24), transparent 36%),
+      linear-gradient(165deg, rgba(5, 9, 21, 0.94) 0%, rgba(8, 12, 25, 0.99) 100%);
+  }
+
+  .border-gradient {
+    position: relative;
+  }
+
+  .border-gradient::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    background: linear-gradient(115deg, rgba(191, 157, 74, 0.38), rgba(91, 164, 212, 0.35));
+    z-index: -1;
+  }
+
+  .glass-shine {
+    background-image: linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.02) 28%,
+      rgba(255, 255, 255, 0.08) 100%
+    );
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   LIGHT THEME OVERRIDES
+   Applied when <html class="light"> (next-themes)
+═══════════════════════════════════════════════════════════ */
+
+/* ── Component utilities ── */
+.light .glass-panel {
+  border-color: hsl(215 30% 80% / 0.65);
+  background-color: hsl(0 0% 100% / 0.72);
+  box-shadow: 0 1px 3px rgba(30, 58, 138, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(20px);
+}
+
+.light .glass-panel-strong {
+  border-color: hsl(215 30% 76% / 0.75);
+  background-color: hsl(0 0% 100% / 0.88);
+  box-shadow: 0 2px 10px rgba(30, 58, 138, 0.09), inset 0 1px 0 rgba(255, 255, 255, 1);
+  backdrop-filter: blur(28px);
+}
+
+.light .card-premium {
+  border-color: hsl(215 28% 83%);
+  background-color: hsl(0 0% 100% / 0.92);
+  box-shadow: 0 1px 3px rgba(30, 58, 138, 0.08), 0 6px 20px rgba(30, 58, 138, 0.05);
+}
+
+.light .premium-input {
+  border-color: hsl(215 28% 80%);
+  background-color: hsl(0 0% 100% / 0.75);
+  color: hsl(222 47% 11%);
+}
+
+.light .premium-input:focus {
+  border-color: hsl(224 76% 48% / 0.55);
+  background-color: hsl(0 0% 100%);
+  box-shadow: 0 0 0 1px hsl(224 76% 48% / 0.12), 0 6px 24px rgba(30, 58, 138, 0.1);
+}
+
+.light .premium-label {
+  color: hsl(215 25% 50%);
+}
+
+.light .text-kicker {
+  color: hsl(215 35% 50%);
+}
+
+.light .bg-aurora {
+  background-image:
+    radial-gradient(circle at 8% -4%, rgba(59, 130, 246, 0.12), transparent 42%),
+    radial-gradient(circle at 92% 8%, rgba(99, 102, 241, 0.1), transparent 36%),
+    linear-gradient(165deg, rgba(248, 250, 252, 0.97) 0%, rgba(241, 245, 249, 0.99) 100%);
+}
+
+.light .border-gradient::before {
+  background: linear-gradient(115deg, rgba(27, 79, 190, 0.32), rgba(59, 125, 216, 0.28));
+}
+
+.light .glass-shine {
+  background-image: linear-gradient(
+    115deg,
+    rgba(30, 58, 138, 0.06) 0%,
+    rgba(30, 58, 138, 0.01) 28%,
+    rgba(30, 58, 138, 0.04) 100%
+  );
+}
+
+/* ── Hardcoded text-white overrides ── */
+.light .text-white { color: hsl(222 47% 11%); }
+.light .text-white\/90 { color: hsl(222 47% 14%); }
+.light .text-white\/80 { color: hsl(222 40% 20%); }
+.light .text-white\/74 { color: hsl(215 35% 26%); }
+.light .text-white\/70 { color: hsl(215 30% 30%); }
+.light .text-white\/62 { color: hsl(215 25% 38%); }
+.light .text-white\/60 { color: hsl(215 22% 40%); }
+.light .text-white\/\[0\.52\] { color: hsl(215 20% 48%); }
+
+.light .hover\:text-white:hover { color: hsl(224 76% 40%); }
+.light .text-white\/95 { color: hsl(222 47% 12%); }
+.light .text-white\/65 { color: hsl(215 30% 30%); }
+.light .text-white\/50 { color: hsl(215 20% 44%); }
+.light .text-white\/40 { color: hsl(215 18% 52%); }
+.light .text-white\/\[0\.62\] { color: hsl(215 25% 36%); }
+
+/* ── Glass & outline button variants in light mode ── */
+.light button.glass-panel,
+.light a.glass-panel {
+  border-color: hsl(215 40% 55% / 0.4);
+  color: hsl(222 47% 18%);
+  background-color: hsl(0 0% 100% / 0.6);
+}
+.light button.glass-panel:hover,
+.light a.glass-panel:hover {
+  background-color: hsl(0 0% 100% / 0.85);
+  border-color: hsl(215 50% 50% / 0.5);
+}
+
+/* ── Hardcoded bg-white overrides ── */
+.light .bg-white\/\[0\.04\] { background-color: hsl(218 60% 35% / 0.05); }
+.light .bg-white\/\[0\.06\] { background-color: hsl(218 60% 35% / 0.07); }
+.light .bg-white\/\[0\.07\] { background-color: hsl(218 60% 35% / 0.08); }
+.light .bg-white\/10 { background-color: hsl(218 55% 35% / 0.1); }
+
+.light .hover\:bg-white\/10:hover { background-color: hsl(218 55% 35% / 0.1); }
+.light .hover\:bg-white\/\[0\.06\]:hover { background-color: hsl(218 55% 35% / 0.07); }
+
+/* ── Hardcoded border-white overrides ── */
+.light .border-white\/10 { border-color: hsl(215 40% 45% / 0.16); }
+.light .border-white\/15 { border-color: hsl(215 40% 45% / 0.22); }
+.light .border-white\/20 { border-color: hsl(215 40% 45% / 0.28); }
+.light .border-white\/\[0\.12\] { border-color: hsl(215 40% 45% / 0.18); }
+
+.light .hover\:border-white\/15:hover { border-color: hsl(215 40% 45% / 0.28); }
+.light .hover\:border-white\/30:hover { border-color: hsl(215 40% 45% / 0.38); }
+
+/* ── Header border in light mode ── */
+.light header.sticky { border-bottom-color: hsl(215 28% 83%); }
+
+/* ── Sidebar & panel backgrounds ── */
+.light .bg-surface-1 { background-color: hsl(0 0% 100%); }
+.light .bg-surface-2 { background-color: hsl(213 28% 94%); }
+.light .bg-surface-3 { background-color: hsl(213 26% 88%); }
+
+/* ── Floating orbs: replace gold/amber with navy/indigo in light mode ── */
+.light [class*="bg-[radial-gradient(circle,_rgba(191,157,74"] {
+  background-image: radial-gradient(circle, rgba(59, 100, 210, 0.22) 0%, rgba(59, 100, 210, 0) 70%) !important;
+}
+.light [class*="bg-[radial-gradient(circle,_rgba(56,120,160"] {
+  background-image: radial-gradient(circle, rgba(99, 102, 241, 0.18) 0%, rgba(99, 102, 241, 0) 72%) !important;
+}
+.light [class*="bg-[radial-gradient(circle,_rgba(109,133,214"] {
+  background-image: radial-gradient(circle, rgba(148, 163, 232, 0.18) 0%, rgba(148, 163, 232, 0) 72%) !important;
+}

@@ -1,0 +1,19 @@
+{
+  "buildCommand": "npm run build",
+  "outputDirectory": ".next",
+  "framework": "nextjs",
+  "functions": {
+    "app/api/**/*.ts": {
+      "maxDuration": 60
+    }
+  },
+  "env": {
+    "AI_PROVIDER": "@ai_provider",
+    "OPENROUTER_API_KEY": "@openrouter_api_key",
+    "OPENROUTER_BASE_URL": "@openrouter_base_url",
+    "OPENROUTER_SITE_URL": "@openrouter_site_url",
+    "OPENROUTER_APP_NAME": "@openrouter_app_name",
+    "GEMINI_MODEL": "@gemini_model",
+    "DATABASE_URL": "@database_url"
+  }
+}

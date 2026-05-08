@@ -1,0 +1,26 @@
+NexFounder — Client Requirement Document
+Project Summary
+NexFounder is an intelligent platform that helps users transform startup ideas into actionable business plans using
+artificial intelligence.
+Main Features
+ AI Startup Idea Generator
+ Business Validation Dashboard
+ MVP Roadmap Planner
+ Technology Recommendations
+ Marketing Strategy Suggestions
+User Experience
+Users enter their interests, skills, budget, and target audience. The AI instantly generates startup ideas, planning
+strategies, and execution roadmaps in an easy-to-understand dashboard.
+Theme & Branding
+ Modern AI-inspired dashboard design
+ Dark mode interface
+ Indigo and cyan branding colors
+ Minimal and futuristic UI
+How AI Works
+The platform uses advanced AI models to analyze user goals and automatically generate business ideas, technical
+plans, and launch strategies through intelligent automation.
+Business Value
+NexFounder reduces startup planning time and helps users quickly validate and organize business ideas with
+AI-assisted guidance.
+Data Layer
+SQL Server (Azure SQL Database-compatible via mssql) is used for project persistence and history tracking.
