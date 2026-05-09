@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { fail, ok, type ApiResponse } from "@/lib/api/response";
-import { getSqlPool } from "@/lib/database/client";
+import { getSql } from "@/lib/database/client";
 
 type CheckStatus = "ok" | "fail";
 
@@ -70,8 +70,8 @@ export async function GET(request: Request): Promise<NextResponse<ApiResponse<He
   let dbMessage = "Database connection is healthy.";
 
   try {
-    const pool = await getSqlPool();
-    await pool.request().query("SELECT 1 AS ok");
+    const sql = getSql();
+    await sql`SELECT 1 AS ok`;
   } catch (error) {
     dbStatus = "fail";
     dbMessage = error instanceof Error ? error.message : "Database health check failed.";

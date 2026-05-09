@@ -1,4 +1,3 @@
-import sql from "mssql";
 import crypto from "crypto";
 
 import type {
@@ -12,32 +11,7 @@ import type {
   SavedStartupProject,
   UserSettings,
 } from "@/lib/database/schemas";
-import { getSqlPool, SqlClientError } from "@/lib/database/client";
-
-type StartupProjectRow = {
-  id: string;
-  ownerId: string | null;
-  name: string;
-  oneLiner: string;
-  audience: string;
-  revenuePotential: "low" | "medium" | "high";
-  profileSnapshot: string;
-  startupSnapshot: string;
-  createdAt: Date;
-  updatedAt: Date;
-};
-
-type ProjectHistoryRow = {
-  id: string;
-  ownerId: string | null;
-  projectId: string;
-  projectName: string | null;
-  eventType: CreateHistoryEntryRequest["eventType"];
-  title: string;
-  detail: string | null;
-  payload: string | null;
-  createdAt: Date;
-};
+import { getSql, SqlClientError, type Row } from "@/lib/database/client";
 
 type ListOptions = {
   ownerId?: string | null;
@@ -59,31 +33,13 @@ export class DatabaseServiceError extends Error {
 }
 
 function toDatabaseError(error: unknown): DatabaseServiceError {
-  if (error instanceof DatabaseServiceError) {
-    return error;
-  }
-
+  if (error instanceof DatabaseServiceError) return error;
   if (error instanceof SqlClientError) {
     return new DatabaseServiceError(error.message, "DATABASE_NOT_CONFIGURED");
   }
-
-  if (error instanceof sql.RequestError) {
-    const requestError = error as sql.RequestError & {
-      code?: string;
-      originalError?: { message?: string };
-    };
-
-    return new DatabaseServiceError(
-      requestError.message,
-      requestError.code || "DATABASE_ERROR",
-      requestError.originalError?.message
-    );
-  }
-
   if (error instanceof Error) {
     return new DatabaseServiceError(error.message, "DATABASE_ERROR");
   }
-
   return new DatabaseServiceError("Unknown database service error.", "DATABASE_ERROR");
 }
 
@@ -95,137 +51,128 @@ function parseJsonField<T>(value: string, fieldName: string): T {
   }
 }
 
-function toIsoDate(value: Date): string {
-  return value.toISOString();
+function toIsoDate(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 async function ensureDatabaseSchema(): Promise<void> {
   if (!schemaReadyPromise) {
     schemaReadyPromise = (async () => {
-      const pool = await getSqlPool();
-      const result = await pool.request().query<{ schemaReady: number }>(`
-        SELECT CASE
-          WHEN OBJECT_ID(N'dbo.users', N'U') IS NOT NULL
-           AND OBJECT_ID(N'dbo.user_settings', N'U') IS NOT NULL
-           AND OBJECT_ID(N'dbo.startup_projects', N'U') IS NOT NULL
-           AND OBJECT_ID(N'dbo.project_history', N'U') IS NOT NULL
-          THEN 1
-          ELSE 0
-        END AS schemaReady;
-      `);
-
-      if (result.recordset[0]?.schemaReady !== 1) {
-        throw new DatabaseServiceError(
-          "Database schema is missing. Run database/sqlserver/schema.sql before using persistence APIs.",
-          "DATABASE_SCHEMA_MISSING"
-        );
-      }
+      const sql = getSql();
+      await sql`CREATE EXTENSION IF NOT EXISTS "pgcrypto"`;
+      await sql`
+        CREATE TABLE IF NOT EXISTS users (
+          id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          email         VARCHAR(320) NOT NULL UNIQUE,
+          display_name  VARCHAR(120),
+          password_hash TEXT NOT NULL,
+          role          VARCHAR(20) NOT NULL DEFAULT 'user',
+          created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          last_login_at TIMESTAMPTZ
+        )`;
+      await sql`
+        CREATE TABLE IF NOT EXISTS user_settings (
+          user_id              UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          auto_tech_stack      BOOLEAN NOT NULL DEFAULT TRUE,
+          cache_insights       BOOLEAN NOT NULL DEFAULT TRUE,
+          lean_recommendations BOOLEAN NOT NULL DEFAULT FALSE,
+          ensemble_mode        BOOLEAN NOT NULL DEFAULT TRUE,
+          dark_animations      BOOLEAN NOT NULL DEFAULT TRUE,
+          auto_save_history    BOOLEAN NOT NULL DEFAULT TRUE,
+          updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )`;
+      await sql`
+        CREATE TABLE IF NOT EXISTS startup_projects (
+          id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          owner_id          UUID REFERENCES users(id) ON DELETE SET NULL,
+          name              VARCHAR(220) NOT NULL,
+          one_liner         TEXT NOT NULL,
+          audience          VARCHAR(250) NOT NULL,
+          revenue_potential VARCHAR(20) NOT NULL,
+          profile_snapshot  TEXT NOT NULL,
+          startup_snapshot  TEXT NOT NULL,
+          created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )`;
+      await sql`
+        CREATE TABLE IF NOT EXISTS project_history (
+          id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          project_id   UUID NOT NULL,
+          owner_id     UUID REFERENCES users(id) ON DELETE SET NULL,
+          project_name VARCHAR(220),
+          event_type   VARCHAR(64) NOT NULL,
+          title        VARCHAR(220) NOT NULL,
+          detail       TEXT,
+          payload      TEXT,
+          created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )`;
     })().catch((error) => {
       schemaReadyPromise = null;
       throw error;
     });
   }
-
   await schemaReadyPromise;
 }
 
-function mapProjectRow(row: StartupProjectRow): SavedStartupProject {
+// ── Row mappers ───────────────────────────────────────────────────────────────
+
+function mapProjectRow(row: Record<string, unknown>): SavedStartupProject {
   return {
-    id: row.id,
-    ownerId: row.ownerId,
-    name: row.name,
-    oneLiner: row.oneLiner,
-    audience: row.audience,
-    revenuePotential: row.revenuePotential,
-    profile: parseJsonField(row.profileSnapshot, "profile_snapshot"),
-    startup: parseJsonField(row.startupSnapshot, "startup_snapshot"),
-    createdAt: toIsoDate(row.createdAt),
-    updatedAt: toIsoDate(row.updatedAt),
+    id: String(row.id),
+    ownerId: row.owner_id ? String(row.owner_id) : null,
+    name: String(row.name),
+    oneLiner: String(row.one_liner),
+    audience: String(row.audience),
+    revenuePotential: String(row.revenue_potential) as "low" | "medium" | "high",
+    profile: parseJsonField(String(row.profile_snapshot), "profile_snapshot"),
+    startup: parseJsonField(String(row.startup_snapshot), "startup_snapshot"),
+    createdAt: toIsoDate(row.created_at as string),
+    updatedAt: toIsoDate(row.updated_at as string),
   };
 }
 
-function mapHistoryRow(row: ProjectHistoryRow): ProjectHistoryEntry {
+function mapHistoryRow(row: Record<string, unknown>): ProjectHistoryEntry {
   return {
-    id: row.id,
-    ownerId: row.ownerId,
-    projectId: row.projectId,
-    projectName: row.projectName,
-    eventType: row.eventType,
-    title: row.title,
-    detail: row.detail,
-    payload: row.payload ? parseJsonField(row.payload, "payload") : {},
-    createdAt: toIsoDate(row.createdAt),
+    id: String(row.id),
+    ownerId: row.owner_id ? String(row.owner_id) : null,
+    projectId: String(row.project_id),
+    projectName: row.project_name ? String(row.project_name) : null,
+    eventType: String(row.event_type) as CreateHistoryEntryRequest["eventType"],
+    title: String(row.title),
+    detail: row.detail ? String(row.detail) : null,
+    payload: row.payload ? parseJsonField(String(row.payload), "payload") : {},
+    createdAt: toIsoDate(row.created_at as string),
   };
 }
+
+function mapUserRow(row: Record<string, unknown>): AuthUser {
+  return {
+    id: String(row.id),
+    email: String(row.email),
+    displayName: row.display_name ? String(row.display_name) : null,
+    role: String(row.role) as "user" | "admin",
+    createdAt: toIsoDate(row.created_at as string),
+    lastLoginAt: row.last_login_at ? toIsoDate(row.last_login_at as string) : null,
+  };
+}
+
+// ── Projects ──────────────────────────────────────────────────────────────────
 
 export async function listStartupProjects(options: ListOptions = {}): Promise<SavedStartupProject[]> {
   try {
     await ensureDatabaseSchema();
-    const pool = await getSqlPool();
-    const request = pool.request();
-    request.input("limit", sql.Int, options.limit ?? 12);
-
-    if (options.ownerId) {
-      request.input("ownerId", sql.UniqueIdentifier, options.ownerId);
-    }
-
-    const ownerClause = options.ownerId ? "owner_id = @ownerId" : "owner_id IS NULL";
-
-    const result = await request.query<StartupProjectRow>(`
-      SELECT
-        id,
-        owner_id AS ownerId,
-        name,
-        one_liner AS oneLiner,
-        audience,
-        revenue_potential AS revenuePotential,
-        profile_snapshot AS profileSnapshot,
-        startup_snapshot AS startupSnapshot,
-        created_at AS createdAt,
-        updated_at AS updatedAt
-      FROM startup_projects
-      WHERE ${ownerClause}
-      ORDER BY created_at DESC
-      OFFSET 0 ROWS FETCH NEXT @limit ROWS ONLY;
-    `);
-
-    return result.recordset.map(mapProjectRow);
-  } catch (error) {
-    throw toDatabaseError(error);
-  }
-}
-
-export async function listProjectHistory(options: ListOptions = {}): Promise<ProjectHistoryEntry[]> {
-  try {
-    await ensureDatabaseSchema();
-    const pool = await getSqlPool();
-    const request = pool.request();
-    request.input("limit", sql.Int, options.limit ?? 20);
-
-    if (options.ownerId) {
-      request.input("ownerId", sql.UniqueIdentifier, options.ownerId);
-    }
-
-    const ownerClause = options.ownerId ? "owner_id = @ownerId" : "owner_id IS NULL";
-
-    const result = await request.query<ProjectHistoryRow>(`
-      SELECT
-        id,
-        owner_id AS ownerId,
-        project_id AS projectId,
-        project_name AS projectName,
-        event_type AS eventType,
-        title,
-        detail,
-        payload,
-        created_at AS createdAt
-      FROM project_history
-      WHERE ${ownerClause}
-      ORDER BY created_at DESC
-      OFFSET 0 ROWS FETCH NEXT @limit ROWS ONLY;
-    `);
-
-    return result.recordset.map(mapHistoryRow);
+    const sql = getSql();
+    const limit = options.limit ?? 12;
+    const rows = options.ownerId
+      ? await sql`
+          SELECT id, owner_id, name, one_liner, audience, revenue_potential, profile_snapshot, startup_snapshot, created_at, updated_at
+          FROM startup_projects WHERE owner_id = ${options.ownerId}
+          ORDER BY created_at DESC LIMIT ${limit}`
+      : await sql`
+          SELECT id, owner_id, name, one_liner, audience, revenue_potential, profile_snapshot, startup_snapshot, created_at, updated_at
+          FROM startup_projects WHERE owner_id IS NULL
+          ORDER BY created_at DESC LIMIT ${limit}`;
+    return rows.map((r) => mapProjectRow(r));
   } catch (error) {
     throw toDatabaseError(error);
   }
@@ -234,41 +181,35 @@ export async function listProjectHistory(options: ListOptions = {}): Promise<Pro
 export async function saveStartupProject(input: SaveProjectRequest, ownerId?: string | null): Promise<SavedStartupProject> {
   try {
     await ensureDatabaseSchema();
-    const pool = await getSqlPool();
-    const request = pool.request();
-    request.input("ownerId", sql.UniqueIdentifier, ownerId ?? null);
-    request.input("name", sql.NVarChar(220), input.startup.startupName);
-    request.input("oneLiner", sql.NVarChar(sql.MAX), input.startup.oneLiner);
-    request.input("audience", sql.NVarChar(250), input.profile.audience);
-    request.input("revenuePotential", sql.NVarChar(20), input.startup.revenuePotential);
-    request.input("profileSnapshot", sql.NVarChar(sql.MAX), JSON.stringify(input.profile));
-    request.input("startupSnapshot", sql.NVarChar(sql.MAX), JSON.stringify(input.startup));
+    const sql = getSql();
+    const rows = await sql`
+      INSERT INTO startup_projects (owner_id, name, one_liner, audience, revenue_potential, profile_snapshot, startup_snapshot)
+      VALUES (${ownerId ?? null}, ${input.startup.startupName}, ${input.startup.oneLiner}, ${input.profile.audience},
+              ${input.startup.revenuePotential}, ${JSON.stringify(input.profile)}, ${JSON.stringify(input.startup)})
+      RETURNING *`;
+    return mapProjectRow(rows[0]);
+  } catch (error) {
+    throw toDatabaseError(error);
+  }
+}
 
-    const result = await request.query<StartupProjectRow>(`
-      INSERT INTO startup_projects (
-        owner_id,
-        name,
-        one_liner,
-        audience,
-        revenue_potential,
-        profile_snapshot,
-        startup_snapshot
-      )
-      OUTPUT
-        inserted.id,
-        inserted.owner_id AS ownerId,
-        inserted.name,
-        inserted.one_liner AS oneLiner,
-        inserted.audience,
-        inserted.revenue_potential AS revenuePotential,
-        inserted.profile_snapshot AS profileSnapshot,
-        inserted.startup_snapshot AS startupSnapshot,
-        inserted.created_at AS createdAt,
-        inserted.updated_at AS updatedAt
-      VALUES (@ownerId, @name, @oneLiner, @audience, @revenuePotential, @profileSnapshot, @startupSnapshot);
-    `);
+// ── History ───────────────────────────────────────────────────────────────────
 
-    return mapProjectRow(result.recordset[0]);
+export async function listProjectHistory(options: ListOptions = {}): Promise<ProjectHistoryEntry[]> {
+  try {
+    await ensureDatabaseSchema();
+    const sql = getSql();
+    const limit = options.limit ?? 20;
+    const rows = options.ownerId
+      ? await sql`
+          SELECT id, owner_id, project_id, project_name, event_type, title, detail, payload, created_at
+          FROM project_history WHERE owner_id = ${options.ownerId}
+          ORDER BY created_at DESC LIMIT ${limit}`
+      : await sql`
+          SELECT id, owner_id, project_id, project_name, event_type, title, detail, payload, created_at
+          FROM project_history WHERE owner_id IS NULL
+          ORDER BY created_at DESC LIMIT ${limit}`;
+    return rows.map((r) => mapHistoryRow(r));
   } catch (error) {
     throw toDatabaseError(error);
   }
@@ -277,40 +218,13 @@ export async function saveStartupProject(input: SaveProjectRequest, ownerId?: st
 export async function recordProjectHistory(input: CreateHistoryEntryRequest, ownerId?: string | null): Promise<ProjectHistoryEntry> {
   try {
     await ensureDatabaseSchema();
-    const pool = await getSqlPool();
-    const request = pool.request();
-    request.input("ownerId", sql.UniqueIdentifier, ownerId ?? null);
-    request.input("projectId", sql.UniqueIdentifier, input.projectId);
-    request.input("projectName", sql.NVarChar(220), input.projectName ?? null);
-    request.input("eventType", sql.NVarChar(64), input.eventType);
-    request.input("title", sql.NVarChar(220), input.title);
-    request.input("detail", sql.NVarChar(sql.MAX), input.detail ?? null);
-    request.input("payload", sql.NVarChar(sql.MAX), JSON.stringify(input.payload ?? {}));
-
-    const result = await request.query<ProjectHistoryRow>(`
-      INSERT INTO project_history (
-        project_id,
-        owner_id,
-        project_name,
-        event_type,
-        title,
-        detail,
-        payload
-      )
-      OUTPUT
-        inserted.id,
-        inserted.owner_id AS ownerId,
-        inserted.project_id AS projectId,
-        inserted.project_name AS projectName,
-        inserted.event_type AS eventType,
-        inserted.title,
-        inserted.detail,
-        inserted.payload,
-        inserted.created_at AS createdAt
-      VALUES (@projectId, @ownerId, @projectName, @eventType, @title, @detail, @payload);
-    `);
-
-    return mapHistoryRow(result.recordset[0]);
+    const sql = getSql();
+    const rows = await sql`
+      INSERT INTO project_history (project_id, owner_id, project_name, event_type, title, detail, payload)
+      VALUES (${input.projectId}, ${ownerId ?? null}, ${input.projectName ?? null}, ${input.eventType},
+              ${input.title}, ${input.detail ?? null}, ${JSON.stringify(input.payload ?? {})})
+      RETURNING *`;
+    return mapHistoryRow(rows[0]);
   } catch (error) {
     throw toDatabaseError(error);
   }
@@ -325,22 +239,18 @@ export async function createStartupProject(input: SaveProjectRequest, ownerId?: 
         projectName: project.name,
         eventType: "startup-generated",
         title: "Startup generated",
-        detail: `${project.name} saved to the LaunchPilot workspace.`,
-        payload: {
-          audience: input.profile.audience,
-          revenuePotential: input.startup.revenuePotential,
-        },
+        detail: `${project.name} saved to the NexFounder workspace.`,
+        payload: { audience: input.profile.audience, revenuePotential: input.startup.revenuePotential },
       },
       ownerId
     );
-
     return { project, historyEntry };
   } catch (error) {
     throw toDatabaseError(error);
   }
 }
 
-// ── Password Hashing ──────────────────────────────────────────────────────────
+// ── Password ──────────────────────────────────────────────────────────────────
 
 function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -355,69 +265,27 @@ function verifyPassword(password: string, stored: string): boolean {
   return crypto.timingSafeEqual(Buffer.from(hash, "hex"), Buffer.from(derived, "hex"));
 }
 
-// ── Auth Service ──────────────────────────────────────────────────────────────
-
-type UserRow = {
-  id: string;
-  email: string;
-  displayName: string | null;
-  passwordHash: string;
-  role: "user" | "admin";
-  createdAt: Date;
-  lastLoginAt: Date | null;
-};
-
-function mapUserRow(row: UserRow): AuthUser {
-  return {
-    id: row.id,
-    email: row.email,
-    displayName: row.displayName,
-    role: row.role,
-    createdAt: toIsoDate(row.createdAt),
-    lastLoginAt: row.lastLoginAt ? toIsoDate(row.lastLoginAt) : null,
-  };
-}
+// ── Auth ──────────────────────────────────────────────────────────────────────
 
 export async function registerUser(input: RegisterRequest): Promise<AuthUser> {
   try {
     await ensureDatabaseSchema();
-    const pool = await getSqlPool();
+    const sql = getSql();
 
-    // Check for existing email
-    const existing = await pool.request()
-      .input("email", sql.NVarChar(320), input.email.toLowerCase())
-      .query<{ cnt: number }>("SELECT COUNT(1) AS cnt FROM dbo.users WHERE email = @email;");
-
-    if ((existing.recordset[0]?.cnt ?? 0) > 0) {
+    const existing = await sql`SELECT EXISTS(SELECT 1 FROM users WHERE email = ${input.email.toLowerCase()}) AS "exists"`;
+    if (existing[0]?.exists) {
       throw new DatabaseServiceError("An account with this email already exists.", "EMAIL_TAKEN");
     }
 
     const passwordHash = hashPassword(input.password);
-    const request = pool.request();
-    request.input("email", sql.NVarChar(320), input.email.toLowerCase());
-    request.input("displayName", sql.NVarChar(120), input.displayName ?? null);
-    request.input("passwordHash", sql.NVarChar(sql.MAX), passwordHash);
-
-    const result = await request.query<UserRow>(`
-      INSERT INTO dbo.users (email, display_name, password_hash)
-      OUTPUT
-        inserted.id,
-        inserted.email,
-        inserted.display_name   AS displayName,
-        inserted.password_hash  AS passwordHash,
-        inserted.role,
-        inserted.created_at     AS createdAt,
-        inserted.last_login_at  AS lastLoginAt
-      VALUES (@email, @displayName, @passwordHash);
-    `);
-
-    const user = result.recordset[0];
+    const rows = await sql`
+      INSERT INTO users (email, display_name, password_hash)
+      VALUES (${input.email.toLowerCase()}, ${input.displayName ?? null}, ${passwordHash})
+      RETURNING *`;
+    const user = rows[0];
     if (!user) throw new DatabaseServiceError("User creation failed.", "DATABASE_ERROR");
 
-    // Seed default settings row
-    await pool.request()
-      .input("userId", sql.UniqueIdentifier, user.id)
-      .query("INSERT INTO dbo.user_settings (user_id) VALUES (@userId);");
+    await sql`INSERT INTO user_settings (user_id) VALUES (${String(user.id)}) ON CONFLICT DO NOTHING`;
 
     return mapUserRow(user);
   } catch (error) {
@@ -428,85 +296,44 @@ export async function registerUser(input: RegisterRequest): Promise<AuthUser> {
 export async function loginUser(input: LoginRequest): Promise<AuthUser> {
   try {
     await ensureDatabaseSchema();
-    const pool = await getSqlPool();
+    const sql = getSql();
 
-    const result = await pool.request()
-      .input("email", sql.NVarChar(320), input.email.toLowerCase())
-      .query<UserRow>(`
-        SELECT
-          id,
-          email,
-          display_name  AS displayName,
-          password_hash AS passwordHash,
-          role,
-          created_at    AS createdAt,
-          last_login_at AS lastLoginAt
-        FROM dbo.users
-        WHERE email = @email;
-      `);
-
-    const row = result.recordset[0];
-    if (!row || !verifyPassword(input.password, row.passwordHash)) {
+    const rows = await sql`SELECT * FROM users WHERE email = ${input.email.toLowerCase()}`;
+    const row = rows[0];
+    if (!row || !verifyPassword(input.password, String(row.password_hash))) {
       throw new DatabaseServiceError("Invalid email or password.", "INVALID_CREDENTIALS");
     }
 
-    // Update last_login_at
-    await pool.request()
-      .input("id", sql.UniqueIdentifier, row.id)
-      .query("UPDATE dbo.users SET last_login_at = SYSUTCDATETIME() WHERE id = @id;");
-
+    await sql`UPDATE users SET last_login_at = NOW() WHERE id = ${String(row.id)}`;
     return mapUserRow(row);
   } catch (error) {
     throw toDatabaseError(error);
   }
 }
 
-// ── Settings Service ──────────────────────────────────────────────────────────
-
-type SettingsRow = {
-  autoTechStack: boolean;
-  cacheInsights: boolean;
-  leanRecommendations: boolean;
-  ensembleMode: boolean;
-  darkAnimations: boolean;
-  autoSaveHistory: boolean;
-};
+// ── Settings ──────────────────────────────────────────────────────────────────
 
 export async function getUserSettings(userId: string): Promise<UserSettings> {
   try {
     await ensureDatabaseSchema();
-    const pool = await getSqlPool();
+    const sql = getSql();
 
-    const result = await pool.request()
-      .input("userId", sql.UniqueIdentifier, userId)
-      .query<SettingsRow>(`
-        SELECT
-          auto_tech_stack       AS autoTechStack,
-          cache_insights        AS cacheInsights,
-          lean_recommendations  AS leanRecommendations,
-          ensemble_mode         AS ensembleMode,
-          dark_animations       AS darkAnimations,
-          auto_save_history     AS autoSaveHistory
-        FROM dbo.user_settings
-        WHERE user_id = @userId;
-      `);
-
-    const row = result.recordset[0];
+    const rows = await sql`
+      SELECT auto_tech_stack, cache_insights, lean_recommendations, ensemble_mode, dark_animations, auto_save_history
+      FROM user_settings WHERE user_id = ${userId}`;
+    const row = rows[0];
     if (!row) {
-      // Seed defaults if missing (race condition guard)
-      await pool.request()
-        .input("userId", sql.UniqueIdentifier, userId)
-        .query("IF NOT EXISTS (SELECT 1 FROM dbo.user_settings WHERE user_id = @userId) INSERT INTO dbo.user_settings (user_id) VALUES (@userId);");
+      await sql`INSERT INTO user_settings (user_id) VALUES (${userId}) ON CONFLICT DO NOTHING`;
       return { autoTechStack: true, cacheInsights: true, leanRecommendations: false, ensembleMode: true, darkAnimations: true, autoSaveHistory: true };
     }
 
     return {
-      autoTechStack: row.autoTechStack,
-      cacheInsights: row.cacheInsights,
-      leanRecommendations: row.leanRecommendations,
-      ensembleMode: row.ensembleMode,
-      darkAnimations: row.darkAnimations,
-      autoSaveHistory: row.autoSaveHistory,
+      autoTechStack: Boolean(row.auto_tech_stack),
+      cacheInsights: Boolean(row.cache_insights),
+      leanRecommendations: Boolean(row.lean_recommendations),
+      ensembleMode: Boolean(row.ensemble_mode),
+      darkAnimations: Boolean(row.dark_animations),
+      autoSaveHistory: Boolean(row.auto_save_history),
     };
   } catch (error) {
     throw toDatabaseError(error);
@@ -516,34 +343,25 @@ export async function getUserSettings(userId: string): Promise<UserSettings> {
 export async function upsertUserSettings(userId: string, settings: UserSettings): Promise<UserSettings> {
   try {
     await ensureDatabaseSchema();
-    const pool = await getSqlPool();
-    const req = pool.request();
-    req.input("userId", sql.UniqueIdentifier, userId);
-    req.input("autoTechStack", sql.Bit, settings.autoTechStack ? 1 : 0);
-    req.input("cacheInsights", sql.Bit, settings.cacheInsights ? 1 : 0);
-    req.input("leanRecommendations", sql.Bit, settings.leanRecommendations ? 1 : 0);
-    req.input("ensembleMode", sql.Bit, settings.ensembleMode ? 1 : 0);
-    req.input("darkAnimations", sql.Bit, settings.darkAnimations ? 1 : 0);
-    req.input("autoSaveHistory", sql.Bit, settings.autoSaveHistory ? 1 : 0);
+    const sql = getSql();
 
-    await req.query(`
-      MERGE dbo.user_settings AS target
-      USING (SELECT @userId AS user_id) AS source ON target.user_id = source.user_id
-      WHEN MATCHED THEN
-        UPDATE SET
-          auto_tech_stack      = @autoTechStack,
-          cache_insights       = @cacheInsights,
-          lean_recommendations = @leanRecommendations,
-          ensemble_mode        = @ensembleMode,
-          dark_animations      = @darkAnimations,
-          auto_save_history    = @autoSaveHistory
-      WHEN NOT MATCHED THEN
-        INSERT (user_id, auto_tech_stack, cache_insights, lean_recommendations, ensemble_mode, dark_animations, auto_save_history)
-        VALUES (@userId, @autoTechStack, @cacheInsights, @leanRecommendations, @ensembleMode, @darkAnimations, @autoSaveHistory);
-    `);
+    await sql`
+      INSERT INTO user_settings (user_id, auto_tech_stack, cache_insights, lean_recommendations, ensemble_mode, dark_animations, auto_save_history)
+      VALUES (${userId}, ${settings.autoTechStack}, ${settings.cacheInsights}, ${settings.leanRecommendations},
+              ${settings.ensembleMode}, ${settings.darkAnimations}, ${settings.autoSaveHistory})
+      ON CONFLICT (user_id) DO UPDATE SET
+        auto_tech_stack      = EXCLUDED.auto_tech_stack,
+        cache_insights       = EXCLUDED.cache_insights,
+        lean_recommendations = EXCLUDED.lean_recommendations,
+        ensemble_mode        = EXCLUDED.ensemble_mode,
+        dark_animations      = EXCLUDED.dark_animations,
+        auto_save_history    = EXCLUDED.auto_save_history,
+        updated_at           = NOW()`;
 
     return settings;
   } catch (error) {
     throw toDatabaseError(error);
   }
 }
+
+

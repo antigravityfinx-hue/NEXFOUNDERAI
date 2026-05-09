@@ -4,13 +4,14 @@
  */
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === "nodejs") {
-    const { getSqlPool } = await import("@/lib/database/client");
+    const { getSql } = await import("@/lib/database/client");
     try {
-      await getSqlPool();
-      console.log("[instrumentation] SQL pool ready.");
+      const sql = getSql();
+      await sql`SELECT 1`;
+      console.log("[instrumentation] Database connection ready.");
     } catch (error) {
       // Non-fatal — API routes will retry on first request.
-      console.warn("[instrumentation] SQL pool warm-up failed:", error instanceof Error ? error.message : error);
+      console.warn("[instrumentation] Database warm-up failed:", error instanceof Error ? error.message : error);
     }
   }
 }
